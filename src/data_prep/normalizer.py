@@ -5,10 +5,13 @@ normalizing text (lowercase, remove punctuation/numbers/whitespace),
 tokenizing into sentences and words, and saving processed output.
 """
 
+import logging
 import os
 import re
 
 from nltk.tokenize import sent_tokenize, word_tokenize as nltk_word_tokenize
+
+logger = logging.getLogger(__name__)
 
 
 class Normalizer:
@@ -27,13 +30,23 @@ class Normalizer:
 
         Returns:
             str: Concatenated raw text from all files.
+
+        Raises:
+            FileNotFoundError: If folder_path does not exist.
         """
+        if not os.path.isdir(folder_path):
+            logger.error("Folder not found: %s", folder_path)
+            raise FileNotFoundError(
+                f"Folder not found: {folder_path}. Check TRAIN_RAW_DIR in config/.env."
+            )
         texts = []
         for filename in sorted(os.listdir(folder_path)):
             if filename.endswith(".txt"):
                 filepath = os.path.join(folder_path, filename)
                 with open(filepath, "r", encoding="utf-8") as f:
                     texts.append(f.read())
+                logger.debug("Loaded file: %s", filepath)
+        logger.info("Loaded %d files from %s", len(texts), folder_path)
         return "\n".join(texts)
 
     def strip_gutenberg(self, text):
@@ -161,6 +174,7 @@ class Normalizer:
         with open(filepath, "w", encoding="utf-8") as f:
             for tokens in sentences:
                 f.write(" ".join(tokens) + "\n")
+        logger.info("Saved %d sentences to %s", len(sentences), filepath)
 
 
 def main():

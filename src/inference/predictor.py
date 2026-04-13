@@ -5,6 +5,10 @@ normalizes input text, and returns the top-k predicted next words
 sorted by probability. Backoff lookup is delegated to NGramModel.lookup().
 """
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 class Predictor:
     """Accepts a pre-loaded NGramModel and Normalizer, returns top-k predicted next words.
@@ -36,7 +40,9 @@ class Predictor:
         normalized = self.normalizer.normalize(text)
         words = normalized.split()
         context_length = self.model.ngram_order - 1
-        return words[-context_length:] if words else []
+        context = words[-context_length:] if words else []
+        logger.debug("Normalized '%s' -> context %s", text, context)
+        return context
 
     def map_oov(self, context):
         """Replace out-of-vocabulary words in the context with <UNK>.
@@ -47,7 +53,14 @@ class Predictor:
         Returns:
             list[str]: Context with OOV words replaced by <UNK>.
         """
-        return [w if w in self.model.vocab else "<UNK>" for w in context]
+        mapped = []
+        for w in context:
+            if w in self.model.vocab:
+                mapped.append(w)
+            else:
+                logger.warning("OOV word encountered: %s", w)
+                mapped.append("<UNK>")
+        return mapped
 
     def predict_next(self, text, k):
         """Orchestrate normalize -> map_oov -> NGramModel.lookup() -> return top-k words.
@@ -58,16 +71,26 @@ class Predictor:
 
         Returns:
             list[str]: Top-k predicted words sorted by probability (highest first).
+
+        Raises:
+            ValueError: If input text is empty.
         """
+        if not text or not text.strip():
+            logger.error("Empty input received")
+            raise ValueError("Input text is empty. Please type at least one word.")
+
         context = self.normalize(text)
         if not context:
             return []
         context = self.map_oov(context)
         candidates = self.model.lookup(context)
         if not candidates:
+            logger.info("No predictions found for context %s", context)
             return []
         sorted_candidates = sorted(candidates.items(), key=lambda x: x[1], reverse=True)
-        return [word for word, prob in sorted_candidates[:k]]
+        predictions = [word for word, prob in sorted_candidates[:k]]
+        logger.debug("Predictions for '%s': %s", text, predictions)
+        return predictions
 
 
 def main():
@@ -77,7 +100,11 @@ def main():
     from src.data_prep.normalizer import Normalizer
     from src.model.ngram_model import NGramModel
 
-    load_dotenv("config/.env")
+    load_dotenv("config/.env", override=True)
+    logging.basicConfig(
+        level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s [%(levelname)s] %(message)s",
+    )
     model_path = os.getenv("MODEL")
     vocab_path = os.getenv("VOCAB")
     ngram_order = int(os.getenv("NGRAM_ORDER", "4"))
