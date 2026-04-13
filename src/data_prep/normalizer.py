@@ -9,6 +9,10 @@ import logging
 import os
 import re
 
+import nltk
+nltk.download('punkt', quiet=True)
+nltk.download('punkt_tab', quiet=True)
+
 from nltk.tokenize import sent_tokenize, word_tokenize as nltk_word_tokenize
 
 logger = logging.getLogger(__name__)
